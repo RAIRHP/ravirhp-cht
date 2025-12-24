@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>💕 Our Private Chat</title>
+
+    <!-- Firebase SDK - MUST load first -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 0;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .chat-container {
+            width: 100%;
+            max-width: 480px;
+            height: 100vh;
+            background: rgba(0, 0, 0, 0.85);
+            backdrop-filter: blur(30px);
+            -webkit-backdrop-filter: blur(30px);
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            z-index: 1;
+        }
+
+        /* Header */
+        .chat-header {
+            background: rgba(18, 18, 18, 0.95);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 15px 20px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .back-button {
+            color: #fff;
+            font-size: 1.5em;
+            cursor: pointer;
+            padding: 5px;
+        }
+
+        .profile-pic {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2em;
+        }
+
+        .header-info { flex: 1; }
+
+        .header-name {
+            color: #fff;
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 2px;
+        }
+
+        .header-status {
+            color: #999;
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .status-dot {
+            width: 6px;
+            height: 6px;
+            background: #4ade80;
+            border-radius: 50%;
+        }
+
+        .status-dot.offline { background: #888; }
+        .status-dot.connecting { background: #fbbf24; }
+
+        /* Login Screen */
+        .login-screen {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 40px 30px;
+        }
+
+        .login-logo {
+            font-size: 4em;
+            margin-bottom: 30px;
+        }
+
+        .login-title {
+            color: #fff;
+            font-size: 1.8em;
+            font-weight: 700;
+            margin-bottom: 10px;
+        }
+
+        .login-subtitle {
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 0.95em;
+            margin-bottom: 40px;
+            text-align: center;
+        }
+
+        .mode-indicator {
+            font-size: 0.8em;
+            margin-bottom: 20px;
+            padding: 8px 16px;
+            border-radius: 20px;
+            transition: all 0.3s;
+        }
+
+        .mode-indicator.connecting {
+            background: rgba(251, 191, 36, 0.2);
+            color: #fbbf24;
+        }
+
+        .mode-indicator.online {
+            background: rgba(52, 199, 89, 0.2);
+            color: #4ade80;
+        }
+
+        .mode-indicator.offline {
+            background: rgba(245, 87, 108, 0.2);
+            color: #f5576c;
+        }
+
+        .login-screen input {
+            width: 100%;
+            max-width: 300px;
+            padding: 16px 20px;
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 12px;
+            color: #fff;
+            font-size: 1em;
+            margin-bottom: 15px;
+            outline: none;
+            transition: all 0.3s;
+        }
+
+        .login-screen input::placeholder { color: rgba(255, 255, 255, 0.5); }
+
+        .login-screen input:focus {
+            background: rgba(255, 255, 255, 0.15);
+            border-color: rgba(245, 87, 108, 0.5);
+        }
+
+        .login-screen button {
+            width: 100%;
+            max-width: 300px;
+            padding: 16px;
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 1em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.3s;
+            margin-top: 10px;
+        }
+
+        .login-screen button:hover { transform: translateY(-2px); }
+        .login-screen button:active { transform: translateY(0); }
+
+        /* Chat Screen */
+        .chat-screen {
+            display: none;
+            flex: 1;
+            flex-direction: column;
+        }
+
+        .messages-container {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px 15px;
+            scroll-behavior: smooth;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .message {
+            margin-bottom: 12px;
+            animation: fadeIn 0.3s ease;
+            display: flex;
+            flex-direction: column;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .message.sent { align-items: flex-end; }
+        .message.received { align-items: flex-start; }
+
+        /* Liquid Glass Bubble Effect */
+        .message-bubble {
+            max-width: 75%;
+            padding: 14px 18px;
+            border-radius: 28px;
+            word-wrap: break-word;
+            position: relative;
+            backdrop-filter: blur(50px) saturate(200%);
+            -webkit-backdrop-filter: blur(50px) saturate(200%);
+            border: 1.5px solid rgba(255, 255, 255, 0.4);
+            font-size: 15px;
+            line-height: 1.5;
+            transition: transform 0.2s ease;
+        }
+
+        .message-bubble:active { transform: scale(0.98); }
+
+        .sent .message-bubble {
+            background: linear-gradient(135deg, rgba(240, 147, 251, 0.35) 0%, rgba(245, 87, 108, 0.35) 100%);
+            color: #fff;
+            border-bottom-right-radius: 8px;
+            box-shadow: 0 8px 32px rgba(245, 87, 108, 0.3), 0 1px 2px rgba(255, 255, 255, 0.5) inset;
+        }
+
+        .received .message-bubble {
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.25) 0%, rgba(200, 200, 255, 0.25) 100%);
+            color: #fff;
+            border-bottom-left-radius: 8px;
+            box-shadow: 0 8px 32px rgba(200, 200, 255, 0.3), 0 1px 2px rgba(255, 255, 255, 0.5) inset;
+        }
+
+        /* Glass highlight */
+        .message-bubble::before {
+            content: '';
+            position: absolute;
+            top: 2px;
+            left: 10%;
+            right: 10%;
+            height: 45%;
+            background: linear-gradient(180deg, rgba(255, 255, 255, 0.35) 0%, transparent 100%);
+            border-radius: 28px 28px 50% 50%;
+            pointer-events: none;
+            filter: blur(8px);
+        }
+
+        .message-time {
+            font-size: 0.7em;
+            opacity: 0.7;
+            margin-top: 4px;
+            color: rgba(255, 255, 255, 0.8);
+        }
+
+        .message-sender {
+            font-size: 0.7em;
+            opacity: 0.6;
+            margin-bottom: 2px;
+            color: rgba(255, 255, 255, 0.7);
+        }
+
+        /* Input Area */
+        .input-container {
+            padding: 10px 15px 25px;
+            background: rgba(18, 18, 18, 0.95);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .input-wrapper {
+            flex: 1;
+            position: relative;
+        }
+
+        .input-container input {
+            width: 100%;
+            padding: 12px 45px 12px 16px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 20px;
+            color: #fff;
+            font-size: 16px;
+            outline: none;
+        }
+
+        .input-container input::placeholder { color: #666; }
+
+        .emoji-button {
+            position: absolute;
+            right: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: none;
+            border: none;
+            font-size: 1.3em;
+            cursor: pointer;
+        }
+
+        .send-button {
+            width: 40px;
+            height: 40px;
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            border: none;
+            border-radius: 50%;
+            color: white;
+            font-size: 1.2em;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.2s;
+        }
+
+        .send-button:active { transform: scale(0.9); }
+
+        /* Emoji Picker */
+        .emoji-picker {
+            display: none;
+            position: absolute;
+            bottom: 60px;
+            right: 10px;
+            background: rgba(38, 38, 38, 0.98);
+            backdrop-filter: blur(40px);
+            -webkit-backdrop-filter: blur(40px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            padding: 12px;
+            z-index: 1000;
+        }
+
+        .emoji-picker.show { display: block; }
+
+        .emoji-grid {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 5px;
+        }
+
+        .emoji-item {
+            font-size: 1.5em;
+            cursor: pointer;
+            padding: 5px;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .emoji-item:active { background: rgba(255, 255, 255, 0.1); }
+
+        /* Typing Indicator */
+        .typing-indicator {
+            padding: 10px 15px;
+            display: none;
+        }
+
+        .typing-indicator.show { display: block; }
+
+        .typing-bubble {
+            background: rgba(255, 255, 255, 0.15);
+            backdrop-filter: blur(50px);
+            -webkit-backdrop-filter: blur(50px);
+            border: 1.5px solid rgba(255, 255, 255, 0.3);
+            padding: 12px 18px;
+            border-radius: 20px;
+            display: inline-flex;
+            gap: 4px;
+        }
+
+        .typing-dot {
+            width: 8px;
+            height: 8px;
+            background: rgba(255, 255, 255, 0.8);
+            border-radius: 50%;
+            animation: typingBounce 1.4s infinite;
+        }
+
+        .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+        .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+
+        @keyframes typingBounce {
+            0%, 60%, 100% { transform: translateY(0); }
+            30% { transform: translateY(-8px); }
+        }
+
+        /* Toast Messages */
+        .toast {
+            position: fixed;
+            bottom: 100px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 12px 20px;
+            border-radius: 10px;
+            font-size: 14px;
+            display: none;
+            z-index: 9999;
+            text-align: center;
+        }
+
+        .toast.show { display: block; }
+        .toast.error { background: rgba(255, 59, 48, 0.95); color: white; }
+        .toast.success { background: rgba(52, 199, 89, 0.95); color: white; }
+
+        /* Desktop Styles */
+        @media (min-width: 768px) {
+            .chat-container {
+                height: 90vh;
+                max-height: 800px;
+                border-radius: 20px;
+                overflow: hidden;
+                box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+            }
+        }
+
+        /* Clear Chat Button */
+        .clear-button {
+            background: none;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: rgba(255, 255, 255, 0.6);
+            padding: 6px 12px;
+            border-radius: 15px;
+            font-size: 11px;
+            cursor: pointer;
+            margin-top: 15px;
+        }
+
+        .clear-button:hover {
+            background: rgba(255, 59, 48, 0.2);
+            border-color: rgba(255, 59, 48, 0.5);
+            color: #ff3b30;
+        }
+    </style>
+</head>
+<body>
+    <div class="toast" id="toast">Message</div>
+
+    <div class="chat-container">
+        <!-- Login Screen -->
+        <div class="login-screen" id="loginScreen">
+            <div class="login-logo">💕</div>
+            <h1 class="login-title">Our Private Chat</h1>
+            <p class="login-subtitle">Real-time messaging with liquid glass bubbles</p>
+            <div class="mode-indicator connecting" id="modeIndicator">⏳ Connecting to server...</div>
+            <input type="text" id="userName" placeholder="Enter your name..." maxlength="20" autocomplete="off">
+            <button id="joinButton">Start Chatting</button>
+            <button class="clear-button" id="clearButton">Clear Chat History</button>
+        </div>
+
+        <!-- Chat Screen -->
+        <div class="chat-screen" id="chatScreen">
+            <div class="chat-header">
+                <div class="back-button" id="backButton">‹</div>
+                <div class="profile-pic">💕</div>
+                <div class="header-info">
+                    <div class="header-name">My Love 💕</div>
+                    <div class="header-status">
+                        <span class="status-dot" id="statusDot"></span>
+                        <span id="statusText">Connecting...</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="messages-container" id="messagesContainer"></div>
+
+            <!-- Typing Indicator -->
+            <div class="typing-indicator" id="typingIndicator">
+                <div class="typing-bubble">
+                    <div class="typing-dot"></div>
+                    <div class="typing-dot"></div>
+                    <div class="typing-dot"></div>
+                </div>
+            </div>
+
+            <div class="input-container">
+                <div class="input-wrapper">
+                    <input type="text" id="messageInput" placeholder="Message..." autocomplete="off">
+                    <button class="emoji-button" id="emojiButton">😊</button>
+
+                    <div class="emoji-picker" id="emojiPicker">
+                        <div class="emoji-grid">
+                            <span class="emoji-item">❤️</span>
+                            <span class="emoji-item">😘</span>
+                            <span class="emoji-item">🥰</span>
+                            <span class="emoji-item">😍</span>
+                            <span class="emoji-item">💕</span>
+                            <span class="emoji-item">💖</span>
+                            <span class="emoji-item">💋</span>
+                            <span class="emoji-item">🌹</span>
+                            <span class="emoji-item">✨</span>
+                            <span class="emoji-item">😊</span>
+                            <span class="emoji-item">😂</span>
+                            <span class="emoji-item">🥺</span>
+                            <span class="emoji-item">🤗</span>
+                            <span class="emoji-item">😇</span>
+                            <span class="emoji-item">💫</span>
+                            <span class="emoji-item">🦋</span>
+                            <span class="emoji-item">🌙</span>
+                            <span class="emoji-item">⭐</span>
+                        </div>
+                    </div>
+                </div>
+                <button class="send-button" id="sendButton">➤</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // =====================================================
+        // 🔥 YOUR FIREBASE CONFIGURATION - ALREADY SET UP! 🔥
+        // =====================================================
+        const firebaseConfig = {
+            apiKey: "AIzaSyBaoIpW2gATd1FHcFDWWMTMyNEhnglTfJc",
+            authDomain: "privatechat-ef4d0.firebaseapp.com",
+            databaseURL: "https://privatechat-ef4d0-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "privatechat-ef4d0",
+            storageBucket: "privatechat-ef4d0.firebasestorage.app",
+            messagingSenderId: "600419463678",
+            appId: "1:600419463678:web:6ca01c6d78c37c269490af"
+        };
+
+        // ========== VARIABLES ==========
+        let currentUser = '';
+        let db = null;
+        let messagesRef = null;
+        let typingRef = null;
+        let isConnected = false;
+        let typingTimeout = null;
+        let displayedMessageIds = new Set();
+
+        // ========== DOM ELEMENTS ==========
+        const loginScreen = document.getElementById('loginScreen');
+        const chatScreen = document.getElementById('chatScreen');
+        const userName = document.getElementById('userName');
+        const joinButton = document.getElementById('joinButton');
+        const clearButton = document.getElementById('clearButton');
+        const backButton = document.getElementById('backButton');
+        const messagesContainer = document.getElementById('messagesContainer');
+        const messageInput = document.getElementById('messageInput');
+        const sendButton = document.getElementById('sendButton');
+        const emojiButton = document.getElementById('emojiButton');
+        const emojiPicker = document.getElementById('emojiPicker');
+        const modeIndicator = document.getElementById('modeIndicator');
+        const statusDot = document.getElementById('statusDot');
+        const statusText = document.getElementById('statusText');
+        const toast = document.getElementById('toast');
+        const typingIndicator = document.getElementById('typingIndicator');
+
+        // ========== INITIALIZATION ==========
+        function init() {
+            try {
+                // Initialize Firebase
+                firebase.initializeApp(firebaseConfig);
+                db = firebase.database();
+                messagesRef = db.ref('messages');
+                typingRef = db.ref('typing');
+
+                // Monitor connection state
+                db.ref('.info/connected').on('value', (snapshot) => {
+                    isConnected = snapshot.val() === true;
+                    updateConnectionStatus();
+                });
+
+                showToast('✅ Connected to server!', 'success');
+
+            } catch (error) {
+                console.error('Firebase init error:', error);
+                modeIndicator.textContent = '❌ Connection failed';
+                modeIndicator.className = 'mode-indicator offline';
+                showToast('Connection failed: ' + error.message, 'error');
+            }
+
+            // Setup event listeners
+            setupEventListeners();
+        }
+
+        function updateConnectionStatus() {
+            if (isConnected) {
+                modeIndicator.textContent = '🟢 Connected - Real-time Mode';
+                modeIndicator.className = 'mode-indicator online';
+                statusDot.className = 'status-dot';
+                statusText.textContent = 'Active now';
+            } else {
+                modeIndicator.textContent = '🔴 Disconnected';
+                modeIndicator.className = 'mode-indicator offline';
+                statusDot.className = 'status-dot offline';
+                statusText.textContent = 'Offline';
+            }
+        }
+
+        // ========== EVENT LISTENERS ==========
+        function setupEventListeners() {
+            joinButton.addEventListener('click', joinChat);
+            userName.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') joinChat();
+            });
+
+            sendButton.addEventListener('click', sendMessage);
+            messageInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') sendMessage();
+            });
+
+            // Typing indicator
+            messageInput.addEventListener('input', handleTyping);
+
+            backButton.addEventListener('click', () => {
+                chatScreen.style.display = 'none';
+                loginScreen.style.display = 'flex';
+                stopTyping();
+            });
+
+            emojiButton.addEventListener('click', (e) => {
+                e.stopPropagation();
+                emojiPicker.classList.toggle('show');
+            });
+
+            document.querySelectorAll('.emoji-item').forEach(item => {
+                item.addEventListener('click', () => {
+                    messageInput.value += item.textContent;
+                    messageInput.focus();
+                    emojiPicker.classList.remove('show');
+                });
+            });
+
+            document.addEventListener('click', (e) => {
+                if (!emojiPicker.contains(e.target) && e.target !== emojiButton) {
+                    emojiPicker.classList.remove('show');
+                }
+            });
+
+            clearButton.addEventListener('click', clearChatHistory);
+        }
+
+        // ========== CHAT FUNCTIONS ==========
+        function joinChat() {
+            const name = userName.value.trim();
+            if (!name) {
+                showToast('Please enter your name', 'error');
+                userName.focus();
+                return;
+            }
+
+            currentUser = name;
+            loginScreen.style.display = 'none';
+            chatScreen.style.display = 'flex';
+
+            // Clear previous messages display
+            messagesContainer.innerHTML = '';
+            displayedMessageIds.clear();
+
+            // Setup Firebase listeners
+            setupFirebaseListeners();
+
+            messageInput.focus();
+            showToast('Welcome, ' + name + '! 💕', 'success');
+        }
+
+        function setupFirebaseListeners() {
+            // Listen for messages
+            messagesRef.orderByChild('timestamp').on('child_added', (snapshot) => {
+                const msg = snapshot.val();
+                const msgId = snapshot.key;
+
+                if (msg && !displayedMessageIds.has(msgId)) {
+                    displayedMessageIds.add(msgId);
+                    displayMessage(msg);
+                }
+            }, (error) => {
+                console.error('Firebase read error:', error);
+                showToast('Error loading messages', 'error');
+            });
+
+            // Listen for typing indicator
+            typingRef.on('value', (snapshot) => {
+                const typingData = snapshot.val();
+                if (typingData && typingData.user !== currentUser && typingData.isTyping) {
+                    typingIndicator.classList.add('show');
+                } else {
+                    typingIndicator.classList.remove('show');
+                }
+            });
+        }
+
+        function sendMessage() {
+            const text = messageInput.value.trim();
+            if (!text) return;
+
+            if (!isConnected) {
+                showToast('No connection. Please wait...', 'error');
+                return;
+            }
+
+            const message = {
+                sender: currentUser,
+                text: text,
+                timestamp: firebase.database.ServerValue.TIMESTAMP,
+                time: new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})
+            };
+
+            messagesRef.push(message)
+                .then(() => {
+                    messageInput.value = '';
+                    messageInput.focus();
+                    stopTyping();
+                })
+                .catch((error) => {
+                    console.error('Send error:', error);
+                    showToast('Failed to send message', 'error');
+                });
+        }
+
+        function displayMessage(msg) {
+            const div = document.createElement('div');
+            const isSent = msg.sender === currentUser;
+            div.className = 'message ' + (isSent ? 'sent' : 'received');
+
+            div.innerHTML = `
+                ${!isSent ? `<div class="message-sender">${escapeHtml(msg.sender)}</div>` : ''}
+                <div class="message-bubble">${escapeHtml(msg.text)}</div>
+                <div class="message-time">${msg.time || ''}</div>
+            `;
+
+            messagesContainer.appendChild(div);
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+
+        // ========== TYPING INDICATOR ==========
+        function handleTyping() {
+            if (!isConnected) return;
+
+            typingRef.set({
+                user: currentUser,
+                isTyping: true
+            });
+
+            clearTimeout(typingTimeout);
+            typingTimeout = setTimeout(stopTyping, 2000);
+        }
+
+        function stopTyping() {
+            if (typingRef) {
+                typingRef.set({
+                    user: currentUser,
+                    isTyping: false
+                });
+            }
+        }
+
+        // ========== CLEAR CHAT ==========
+        function clearChatHistory() {
+            if (confirm('Are you sure you want to clear all chat history? This cannot be undone.')) {
+                messagesRef.remove()
+                    .then(() => {
+                        messagesContainer.innerHTML = '';
+                        displayedMessageIds.clear();
+                        showToast('Chat history cleared', 'success');
+                    })
+                    .catch((error) => {
+                        console.error('Clear error:', error);
+                        showToast('Failed to clear chat', 'error');
+                    });
+            }
+        }
+
+        // ========== UTILITIES ==========
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function showToast(message, type) {
+            toast.textContent = message;
+            toast.className = 'toast show ' + type;
+            setTimeout(() => toast.classList.remove('show'), 3000);
+        }
+
+        // ========== START ==========
+        document.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
